@@ -84,7 +84,7 @@ public class OrderController {
     @ApiOperation("查询会员确认页面订单数据")
     @PostMapping("confirm")
     public Result<OrderVo> loadMemberOrderConfirmVo(@RequestBody OrderConfirmParam orderConfirmParam){
-        OrderVo orderVo = orderService.queryMemberOrderConformVo();
+        OrderVo orderVo = orderService.queryMemberOrderConformVo(orderConfirmParam);
         return Result.success(orderVo);
     }
 }

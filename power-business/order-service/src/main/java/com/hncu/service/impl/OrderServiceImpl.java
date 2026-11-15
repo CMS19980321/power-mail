@@ -9,11 +9,15 @@ import com.hncu.constant.BusinessEnum;
 import com.hncu.domain.MemberAddr;
 import com.hncu.domain.Order;
 import com.hncu.domain.OrderItem;
+import com.hncu.domain.Sku;
 import com.hncu.ex.handler.BusinessException;
 import com.hncu.feign.OrderMemberFeign;
+import com.hncu.feign.OrderProdFeign;
 import com.hncu.mapper.OrderItemMapper;
 import com.hncu.mapper.OrderMapper;
+import com.hncu.model.OrderConfirmParam;
 import com.hncu.model.Result;
+import com.hncu.model.ShopOrder;
 import com.hncu.service.OrderItemService;
 import com.hncu.service.OrderService;
 import com.hncu.util.AuthUtils;
@@ -21,6 +25,7 @@ import com.hncu.vo.OrderStatusCount;
 import com.hncu.vo.OrderVo;
 import io.swagger.annotations.ApiOperation;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -30,6 +35,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.Mapping;
 import org.springframework.web.bind.annotation.PutMapping;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -45,6 +53,9 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
 
     @Autowired
     private OrderMemberFeign orderMemberFeign;
+
+    @Autowired
+    private OrderProdFeign orderProdFeign;
 
 
     @Autowired
@@ -244,7 +255,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
     }
 
     @Override
-    public OrderVo queryMemberOrderConformVo() {
+    public OrderVo queryMemberOrderConformVo(OrderConfirmParam orderConfirmParam) {
         //创建订单确认页面对象
         OrderVo orderVo = new OrderVo();
         //获取会员OpenId
@@ -255,8 +266,103 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         if (result.getCode().equals(BusinessEnum.OPERATION_FAIL.getCode())) {
             throw new BusinessException("远程调用:根据会员openID查询会员默认收货地址");
         }
+        //获取数据
+        MemberAddr memberAddr = result.getData();
+        orderVo.setMemberAddr(memberAddr);
+        //从 订单确认页面参数对象 获取购物车id集合
+        List<Long> basketIds = orderConfirmParam.getBasketIds();
+        //判断订单确认页面参数来自哪里
+        if (CollectionUtils.isEmpty(basketIds)) {
+            //购物车id集合为空 -> 说明:请求来自于商品详情页
+            productToOrderConfirm(orderConfirmParam.getOrderItem(),orderVo);
+        }else {
+            //购物车id集合不为空  -> 说明:请求来自于购物车页面
+            cartToOrderConfirm(basketIds,orderVo);
+            
+        }
 
         return orderVo;
+    }
+
+    /**
+     * 处理请求来自购物车页面
+     * @param basketIds
+     * @param orderVo
+     *
+     * 对应思路:
+     * 购物车id -> 购物车记录 -> 购物车商品数量
+     *                     -> 商品skuId ->商品sku对象 ->商品单价
+     *
+     * 购物车商品数量与单价 ->单个商品总金额
+     */
+    private void cartToOrderConfirm(List<Long> basketIds, OrderVo orderVo) {
+
+    }
+
+
+    /**
+     * 处理请求来自于商品详情页面
+     * @param orderItem
+     * @param orderVo
+     */
+    private void productToOrderConfirm(OrderItem orderItem, OrderVo orderVo) {
+        Long shopId = orderItem.getShopId();
+        //创建订单店铺对象集合
+        List<ShopOrder> shopOrderList = new ArrayList<>();
+        //创建订单店铺对象
+        ShopOrder shopOrder = new ShopOrder();
+        //创建订单条目对象集合
+        List<OrderItem> orderItemList = new ArrayList<>();
+
+        //获取商品skuId
+        Long skuId = orderItem.getSkuId();
+        //远程调用:根据商品skuId获取商品sku对象
+        Result<List<Sku>> result = orderProdFeign.getSKuListBySkuIds(Arrays.asList(skuId));
+        //判断操作结果
+        if (result.getCode().equals(BusinessEnum.OPERATION_FAIL.getCode())) {
+            throw new BusinessException("远程调用:根据商品skuId查询商品sku对象 失败");
+
+        }
+        //获取数据
+        List<Sku> skuList = result.getData();
+        //获取商品sku对象
+        Sku sku = skuList.get(0);
+        //获取商品购买数量
+        Integer prodCount = orderItem.getProdCount();
+        //计算单个商品总金额
+        BigDecimal oneSkuTotalAmount = sku.getPrice().multiply(new BigDecimal(prodCount));
+
+        //给订单条目对象属性赋值
+        orderItem.setShopId(shopId);
+        orderItem.setCreateTime(new Date());
+        orderItem.setCommSts(0);
+        orderItem.setProductTotalAmount(oneSkuTotalAmount);
+        //将商品sku对象中的属性赋copy到订单商品条目对象中去
+        BeanUtils.copyProperties(sku,orderItem);
+
+        orderItemList.add(orderItem);
+        shopOrder.setShopId(shopId);
+        shopOrder.setShopOrderItems(orderItemList);
+
+        shopOrderList.add(shopOrder);
+
+
+
+        //补充订单确认页面对象数据
+        orderVo.setShopCartOrders(shopOrderList);
+        orderVo.setTotal(oneSkuTotalAmount);
+        orderVo.setTotalCount(prodCount);
+        orderVo.setActualTotal(oneSkuTotalAmount);
+        //运费:购物测商品总金额超99元，免运费，如果小于99元，运费6元
+        //默认实现的compareTo函数
+        // -1是 oneSkuTotalAmount <  99 的情况
+        if (oneSkuTotalAmount.compareTo(new BigDecimal(99)) == -1) {
+            orderVo.setTransfee(new BigDecimal(6));
+            orderVo.setActualTotal(oneSkuTotalAmount.add(new BigDecimal(6)));
+        }
+
+
+
     }
 
 

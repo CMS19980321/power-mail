@@ -117,7 +117,7 @@ public class MemberAddrController {
         return Result.success(addr);
     };
 
-    @GetMapping("p/address/getMemberDefaultAddrByOpenId")
+    @GetMapping("getMemberDefaultAddrByOpenId")
     public Result<MemberAddr> getMemberDefaultAddrByOpenId(@RequestParam String openId){
         MemberAddr memberAddr = memberAddrService.getOne(new LambdaQueryWrapper<MemberAddr>()
                 .eq(MemberAddr::getOpenId, openId)

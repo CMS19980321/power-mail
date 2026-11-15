@@ -3,6 +3,7 @@ package com.hncu.service;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.hncu.domain.Order;
+import com.hncu.model.OrderConfirmParam;
 import com.hncu.vo.OrderStatusCount;
 import com.hncu.vo.OrderVo;
 
@@ -63,5 +64,5 @@ public interface OrderService extends IService<Order>{
 
     OrderStatusCount queryMemberOrderStatusCount();
 
-    OrderVo queryMemberOrderConformVo();
+    OrderVo queryMemberOrderConformVo(OrderConfirmParam orderConfirmParam);
 }

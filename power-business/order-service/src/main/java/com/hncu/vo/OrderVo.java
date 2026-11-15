@@ -46,4 +46,8 @@ public class OrderVo {
     @ApiModelProperty("优惠金额")
     private BigDecimal shopReduce = BigDecimal.ZERO;
 
+    private BigDecimal actualTotal = BigDecimal.ZERO;
+
+
+
 }

@@ -27,5 +27,5 @@ public class ShopOrder {
     @ApiModelProperty("店铺标识")
     private Long shopId;
     @ApiModelProperty("订单商品条目对象集合")
-    private List<OrderItem> shopOrderItem;
+    private List<OrderItem> shopOrderItems;
 }
