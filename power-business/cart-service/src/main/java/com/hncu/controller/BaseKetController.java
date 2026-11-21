@@ -68,4 +68,12 @@ public class BaseKetController {
         boolean removed = basketService.removeBatchByIds(basketIds);
         return Result.handle(removed);
     }
+
+
+
+    @GetMapping("getBasketListByIds")
+    public Result<List<Basket>> getBasketListByIds(@RequestParam List<Long> ids){
+
+        return Result.success(basketService.listByIds(ids));
+    };
 }

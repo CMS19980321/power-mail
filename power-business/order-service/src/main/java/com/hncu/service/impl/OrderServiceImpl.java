@@ -6,11 +6,9 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hncu.constant.BusinessEnum;
-import com.hncu.domain.MemberAddr;
-import com.hncu.domain.Order;
-import com.hncu.domain.OrderItem;
-import com.hncu.domain.Sku;
+import com.hncu.domain.*;
 import com.hncu.ex.handler.BusinessException;
+import com.hncu.feign.OrderBasketFeign;
 import com.hncu.feign.OrderMemberFeign;
 import com.hncu.feign.OrderProdFeign;
 import com.hncu.mapper.OrderItemMapper;
@@ -56,6 +54,9 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
 
     @Autowired
     private OrderProdFeign orderProdFeign;
+
+    @Autowired
+    private OrderBasketFeign orderBasketFeign;
 
 
     @Autowired
@@ -293,9 +294,33 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
      * 购物车id -> 购物车记录 -> 购物车商品数量
      *                     -> 商品skuId ->商品sku对象 ->商品单价
      *
-     * 购物车商品数量与单价 ->单个商品总金额
+     * 购物车商品数量与单价 ->单个商品总金额->计算所有单个总商品总金额的和
      */
     private void cartToOrderConfirm(List<Long> basketIds, OrderVo orderVo) {
+        //判断购物车id是否有值
+        if (CollectionUtils.isEmpty(basketIds)) {
+            return;
+        }
+        //远程调用，根据购物车id集合查询购物车对象集合
+        Result<List<Basket>> result = orderBasketFeign.getBasketListByIds(basketIds);
+        //判断操作结果
+        if (result.getCode().equals(BusinessEnum.OPERATION_FAIL.getCode())) {
+            throw  new BusinessException("远程调用:根据购物车id查询购物车对象集合失败");
+        }
+        //获取数据
+        List<Basket> basketList = result.getData();
+        //从购物车对象集合中获取skuId集合
+        List<Long> skuIdList = basketList.stream().map(Basket::getSkuId).collect(Collectors.toList());
+        //远程调用:根据商品skuId集合查询sku对象集合
+        Result<List<Basket>> skuResult = orderBasketFeign.getBasketListByIds(skuIdList);
+        //判断操作结果
+        if (skuResult.getCode().equals(BusinessEnum.OPERATION_FAIL.getCode())) {
+            throw new BusinessException("根据商品skuId集合查询sku对象集合失败");
+        }
+        //获取数据
+        List<Basket> skuList = skuResult.getData();
+
+
 
     }
 
