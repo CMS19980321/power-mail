@@ -46,7 +46,11 @@ public class OrderVo {
     @ApiModelProperty("优惠金额")
     private BigDecimal shopReduce = BigDecimal.ZERO;
 
+    @ApiModelProperty("小计")
     private BigDecimal actualTotal = BigDecimal.ZERO;
+
+    @ApiModelProperty("订单请求来源:0商品详情页面，1购物车页面")
+    private Integer source = 0;
 
 
 

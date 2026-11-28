@@ -34,10 +34,7 @@ import org.springframework.web.bind.annotation.Mapping;
 import org.springframework.web.bind.annotation.PutMapping;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -278,11 +275,38 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             productToOrderConfirm(orderConfirmParam.getOrderItem(),orderVo);
         }else {
             //购物车id集合不为空  -> 说明:请求来自于购物车页面
+            orderVo.setSource(1);
             cartToOrderConfirm(basketIds,orderVo);
             
         }
 
         return orderVo;
+    }
+
+    /**
+     * 会员提交订单:
+     * 1.判断订单来源。如果请求是来自于购物车页面，那么我们需要将购买的商品在购物车中的记录删除掉
+     * 2.修改商品prod和sku库存数量 -> 返回:修改商品prod和sku的库存数量
+     * 3.写订单(1.写订单表order 2.写订单条目表order_item)
+     * 4.解决超时未支付的问题(通过延时队列和死信队列处理消息未支付的问题)
+     * @param orderVo
+     * @return
+     */
+    @Override
+    public String submitOrder(OrderVo orderVo) {
+        //获取会员openId
+        String openId = AuthUtils.getMemberOpenId();
+        //获取订单请求来源标识
+        Integer source = orderVo.getSource();
+        //判断请求来源
+        if (source == 1) {
+            //提交订单的请求来自于购物车页面 -> 删除会员购买商品在购物车中的记录
+            clearMemberCheckedBasket(openId,orderVo);
+        }
+        return null;
+    }
+
+    private void clearMemberCheckedBasket(String openId, OrderVo orderVo) {
     }
 
     /**
@@ -312,14 +336,82 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         //从购物车对象集合中获取skuId集合
         List<Long> skuIdList = basketList.stream().map(Basket::getSkuId).collect(Collectors.toList());
         //远程调用:根据商品skuId集合查询sku对象集合
-        Result<List<Basket>> skuResult = orderBasketFeign.getBasketListByIds(skuIdList);
+        Result<List<Sku>> skuResult = orderProdFeign.getSKuListBySkuIds(skuIdList);
         //判断操作结果
         if (skuResult.getCode().equals(BusinessEnum.OPERATION_FAIL.getCode())) {
             throw new BusinessException("根据商品skuId集合查询sku对象集合失败");
         }
         //获取数据
-        List<Basket> skuList = skuResult.getData();
+        List<Sku> skuList = skuResult.getData();
 
+        List<ShopOrder> shopOrderList = new ArrayList<>();
+
+        //将购物车记录按照按照店铺标识进行分组
+        Map<Long, List<Basket>> allShopOrderMap = basketList.stream().collect(Collectors.groupingBy(Basket::getShopId));
+        //创建所有单个商品金额总额集合
+        List<BigDecimal> oneSkuTotalAmounts = new ArrayList<>();
+        //创建所有单个商品购买数量的集合
+        List<Integer> oneSkuAmounts = new ArrayList<>();
+
+        //循环遍历所有订单店铺Map集合
+        allShopOrderMap.forEach((shopId,baskets) ->{
+            //创建订单店铺对象
+            ShopOrder shopOrder = new ShopOrder();
+            //创建订单商品条目对象结合
+            ArrayList<OrderItem> orderItemList = new ArrayList<>();
+            //循环百年来 当前订单店铺对象中 的 购物车记录集合
+            baskets.forEach(basket -> {
+                //商品购买数量
+                Integer prodCount = basket.getProdCount();
+                oneSkuAmounts.add(prodCount);
+                //商品id
+                Long prodId = basket.getProdId();
+                //获取商品skuId
+                Long skuId = basket.getSkuId();
+
+                //创建商品条目对象
+                OrderItem orderItem = new OrderItem();
+
+                orderItem.setProdCount(prodCount);
+                orderItem.setShopId(shopId);
+                orderItem.setCommSts(0);
+                orderItem.setProdId(prodId);
+                orderItem.setSkuId(skuId);
+                orderItem.setCreateTime(new Date());
+
+                //从 商品sku对象集合 中过滤出 与当前购物车记录 中skuId一致的sku对象
+                Sku sku1 = skuList.stream()
+                        .filter(sku -> sku.getSkuId().equals(skuId))
+                        .collect(Collectors.toList())
+                        .get(0);
+                //将商品sku对象中的值赋值到商品条目对象中去
+                BeanUtils.copyProperties(sku1,orderItem);
+                //计算单个商品的总金额
+                BigDecimal oneSkuTotalAmount = sku1.getPrice().multiply(new BigDecimal(prodCount));
+                oneSkuTotalAmounts.add(oneSkuTotalAmount);
+                orderItemList.add(orderItem);
+
+
+            });
+
+            shopOrder.setShopId(shopId);
+            shopOrder.setShopOrderItems(orderItemList);
+            shopOrderList.add(shopOrder);
+        });
+
+        //计算所有商品数量的总和
+        Integer allSkuAmount = oneSkuAmounts.stream().reduce(Integer::sum).get();
+        orderVo.setTotalCount(allSkuAmount);
+        //计算所有商品总金额
+        BigDecimal allSkuTotalAmount = oneSkuTotalAmounts.stream().reduce(BigDecimal::add).get();
+        orderVo.setTotal(allSkuTotalAmount);
+        orderVo.setActualTotal(allSkuTotalAmount);
+        if (allSkuTotalAmount.compareTo(new BigDecimal(99)) == -1) {
+            orderVo.setTransfee(new BigDecimal(6));
+            orderVo.setActualTotal(allSkuTotalAmount.add(new BigDecimal(6)));
+        }
+
+        orderVo.setShopCartOrders(shopOrderList);
 
 
     }

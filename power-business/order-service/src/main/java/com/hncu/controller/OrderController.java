@@ -87,4 +87,11 @@ public class OrderController {
         OrderVo orderVo = orderService.queryMemberOrderConformVo(orderConfirmParam);
         return Result.success(orderVo);
     }
+
+    @ApiOperation("会员提交订单")
+    @GetMapping("submit")
+    public Result<String> submitOrder(@RequestBody OrderVo orderVo){
+        String orderNumber =  orderService.submitOrder(orderVo);
+        return Result.success(null);
+    }
 }

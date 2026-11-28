@@ -65,4 +65,6 @@ public interface OrderService extends IService<Order>{
     OrderStatusCount queryMemberOrderStatusCount();
 
     OrderVo queryMemberOrderConformVo(OrderConfirmParam orderConfirmParam);
+
+    String submitOrder(OrderVo orderVo);
 }
