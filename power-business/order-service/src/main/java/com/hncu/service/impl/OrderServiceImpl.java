@@ -306,7 +306,37 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         return null;
     }
 
+    /**
+     * 会员提交订单:删除会员购买商品在购物车中的记录
+     * @param openId
+     * @param orderVo
+     */
     private void clearMemberCheckedBasket(String openId, OrderVo orderVo) {
+        //创建所有商品skuId的List集合
+        List<Long> allSkuIds = new ArrayList<>();
+        //获取订单店铺对象的集合
+        List<ShopOrder> shopCartOrders = orderVo.getShopCartOrders();
+        //循环遍历订单店铺对象集合
+        shopCartOrders.forEach(shopOrder -> {
+            //获取店铺对象的订单商品条目对象LIst集合
+            List<OrderItem> orderItemList = shopOrder.getShopOrderItems();
+            //从订单商品条目对象List集合中获取商品skuId的List集合
+            List<Long> skuIdList = orderItemList.stream()
+                    .map(OrderItem::getSkuId)
+                    .collect(Collectors.toList());
+            allSkuIds.addAll(skuIdList);
+
+        });
+        //准备参数
+        Map<String, Object> param = new HashMap<>();
+        param.put("openId",openId);
+        param.put("skuIdList",allSkuIds);
+        //远程调用:根据会员openID和商品skuId集合删除购物车记录
+
+
+
+
+
     }
 
     /**
