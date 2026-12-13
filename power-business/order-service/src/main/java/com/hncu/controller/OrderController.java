@@ -89,7 +89,7 @@ public class OrderController {
     }
 
     @ApiOperation("会员提交订单")
-    @GetMapping("submit")
+    @PostMapping("submit")
     public Result<String> submitOrder(@RequestBody OrderVo orderVo){
         String orderNumber =  orderService.submitOrder(orderVo);
         return Result.success(null);

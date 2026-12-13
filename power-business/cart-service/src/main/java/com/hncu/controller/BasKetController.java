@@ -1,5 +1,6 @@
 package com.hncu.controller;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.hncu.domain.Basket;
 import com.hncu.model.Result;
 import com.hncu.service.BasketService;
@@ -9,10 +10,10 @@ import com.hncu.vo.CartVo;
 import io.swagger.annotations.Api;
 import io.swagger.annotations.ApiOperation;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * @Author caimeisahng
@@ -24,7 +25,7 @@ import java.util.List;
 @RestController
 @RequestMapping("p/shopCart")
 @Api(tags = "购物车业务接口管理")
-public class BaseKetController {
+public class BasKetController {
     @Autowired
     private BasketService basketService;
 
@@ -70,10 +71,25 @@ public class BaseKetController {
     }
 
 
-
+    ///////////////////feign接口///////////////////////////
     @GetMapping("getBasketListByIds")
     public Result<List<Basket>> getBasketListByIds(@RequestParam List<Long> ids){
 
         return Result.success(basketService.listByIds(ids));
+    };
+
+    @DeleteMapping("removeBasketByOpenIdAndSkuIds")
+    public Result<Boolean> removeBasketByOpenIdAndSkuIds(@RequestBody Map<String,Object> param){
+        //获取会员有openId
+        String openId = (String) param.get("openId");
+        //获取商品skuId的List集合
+        List<Long> skuIds = (List<Long>) param.get("skuIdList");
+        boolean remove = basketService.remove(new LambdaQueryWrapper<Basket>()
+                .eq(Basket::getOpenId, openId)
+                .in(Basket::getSkuId, skuIds)
+        );
+
+        return Result.success(remove);
+
     };
 }

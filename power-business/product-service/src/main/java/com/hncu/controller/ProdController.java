@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.hncu.domain.Category;
 import com.hncu.domain.Prod;
 import com.hncu.domain.Sku;
+import com.hncu.model.ChangeStock;
 import com.hncu.model.Result;
 import com.hncu.service.ProdService;
 import com.hncu.service.SkuService;
@@ -133,6 +134,13 @@ public class ProdController {
         List<Sku> skuList = skuService.listByIds(skuIds);
 
         return Result.success(skuList);
+    };
+
+    @PostMapping("changeProdAndSkuStock")
+    Result<Boolean> changeProdAndSkuStock(@RequestBody ChangeStock changeStock){
+        Boolean change = prodService.changeProdAndSkuChangeStock(changeStock);
+        return Result.success(change);
+
     };
 
     /////////////微信小程序接口///////////////

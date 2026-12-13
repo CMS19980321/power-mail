@@ -3,6 +3,7 @@ package com.hncu.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.hncu.domain.Prod;
+import com.hncu.model.ChangeStock;
 
 public interface ProdService extends IService<Prod> {
 
@@ -43,4 +44,5 @@ public interface ProdService extends IService<Prod> {
     Prod queryWxProdInfoByProdId(Long prodId);
 
 
+    Boolean changeProdAndSkuChangeStock(ChangeStock changeStock);
 }

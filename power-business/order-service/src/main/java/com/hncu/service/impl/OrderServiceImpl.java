@@ -13,9 +13,7 @@ import com.hncu.feign.OrderMemberFeign;
 import com.hncu.feign.OrderProdFeign;
 import com.hncu.mapper.OrderItemMapper;
 import com.hncu.mapper.OrderMapper;
-import com.hncu.model.OrderConfirmParam;
-import com.hncu.model.Result;
-import com.hncu.model.ShopOrder;
+import com.hncu.model.*;
 import com.hncu.service.OrderItemService;
 import com.hncu.service.OrderService;
 import com.hncu.util.AuthUtils;
@@ -27,6 +25,7 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -293,6 +292,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
      * @return
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public String submitOrder(OrderVo orderVo) {
         //获取会员openId
         String openId = AuthUtils.getMemberOpenId();
@@ -303,41 +303,72 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             //提交订单的请求来自于购物车页面 -> 删除会员购买商品在购物车中的记录
             clearMemberCheckedBasket(openId,orderVo);
         }
+        //修改商品sku和prod的库存数量
+        ChangeStock changeStock = changeProdAndSkuStock(orderVo);
+
         return null;
     }
 
-    /**
-     * 会员提交订单:删除会员购买商品在购物车中的记录
-     * @param openId
-     * @param orderVo
-     */
-    private void clearMemberCheckedBasket(String openId, OrderVo orderVo) {
-        //创建所有商品skuId的List集合
-        List<Long> allSkuIds = new ArrayList<>();
-        //获取订单店铺对象的集合
-        List<ShopOrder> shopCartOrders = orderVo.getShopCartOrders();
-        //循环遍历订单店铺对象集合
-        shopCartOrders.forEach(shopOrder -> {
-            //获取店铺对象的订单商品条目对象LIst集合
+
+    private ChangeStock changeProdAndSkuStock(OrderVo orderVo) {
+        //创建商品prod购买数量对象List集合
+        List<ProdChange> prodChangeList = new ArrayList<>();
+        //创建商品sku购买梳理对象List集合
+        List<SkuChange> skuChangeList = new ArrayList<>();
+
+        //获取订单店铺对象List集合
+        List<ShopOrder> shopOrderList = orderVo.getShopCartOrders();
+        //循环遍历单店铺对象List集合
+        shopOrderList.forEach(shopOrder -> {
+            //获取店铺的订单商品条目对象List集合
             List<OrderItem> orderItemList = shopOrder.getShopOrderItems();
-            //从订单商品条目对象List集合中获取商品skuId的List集合
-            List<Long> skuIdList = orderItemList.stream()
-                    .map(OrderItem::getSkuId)
-                    .collect(Collectors.toList());
-            allSkuIds.addAll(skuIdList);
+            //循环遍历订单商品条目对象List集合
+            orderItemList.forEach(orderItem -> {
+                //获取商品prodId
+                Long prodId = orderItem.getProdId();
+                //获取商品skuId
+                Long skuId = orderItem.getSkuId();
+                //获取商品购买数量
+                Integer prodCount = orderItem.getProdCount();
+
+                //判断当前商品prodId是否在prodChangeList集合中出现过
+                List<ProdChange> oneProdChange = prodChangeList.stream()
+                        .filter(prodChange -> prodChange.getProdId().equals(prodId))
+                        .collect(Collectors.toList());
+                if (CollectionUtils.isEmpty(oneProdChange)) {
+                    //当前订单条目对象的商品prodId没有出现过
+                    //创建商品prod购买数量对象
+                    ProdChange prodChange = new ProdChange(prodId,prodCount);
+                    //场景上坡sku购买数量对象
+                    SkuChange skuChange = new SkuChange(skuId,prodCount);
+
+                    prodChangeList.add(prodChange);
+                    skuChangeList.add(skuChange);
+                } else {
+                    //当前订单条目对象的商品prodId出现过
+                    //获取之前商品的prodChange
+                    ProdChange beforeProdChange = oneProdChange.get(0);
+                    //计算prod一共购买的数量
+                    int finalCount = beforeProdChange.getCount() + prodCount;
+                    beforeProdChange.setCount(finalCount);
+                    //创建商品sku购买数量对象(商品prod和sku表为一对多的关系，这里prod重复的情况下要额外新增一组skuChange)
+                    SkuChange skuChange = new SkuChange(skuId, prodCount);
+                    skuChangeList.add(skuChange);
+                }
+
+
+            });
+
 
         });
-        //准备参数
-        Map<String, Object> param = new HashMap<>();
-        param.put("openId",openId);
-        param.put("skuIdList",allSkuIds);
-        //远程调用:根据会员openID和商品skuId集合删除购物车记录
 
 
+        ChangeStock changeStock = new ChangeStock(prodChangeList,skuChangeList);
+        //远程调用:修改prod和sku库存的数量
 
-
-
+        return changeStock;
     }
+
 
     /**
      * 处理请求来自购物车页面
@@ -508,6 +539,40 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             orderVo.setActualTotal(oneSkuTotalAmount.add(new BigDecimal(6)));
         }
 
+
+
+    }
+
+    /**
+     * 会员提交订单:删除会员购买商品在购物车中的记录
+     * @param openId
+     * @param orderVo
+     */
+    private void clearMemberCheckedBasket(String openId, OrderVo orderVo) {
+        //创建所有商品skuId的List集合
+        List<Long> allSkuIds = new ArrayList<>();
+        //获取订单店铺对象的集合
+        List<ShopOrder> shopCartOrders = orderVo.getShopCartOrders();
+        //循环遍历订单店铺对象集合
+        shopCartOrders.forEach(shopOrder -> {
+            //获取店铺对象的订单商品条目对象LIst集合
+            List<OrderItem> orderItemList = shopOrder.getShopOrderItems();
+            //从订单商品条目对象List集合中获取商品skuId的List集合
+            List<Long> skuIdList = orderItemList.stream()
+                    .map(OrderItem::getSkuId)
+                    .collect(Collectors.toList());
+            allSkuIds.addAll(skuIdList);
+
+        });
+        //准备参数
+        Map<String, Object> param = new HashMap<>();
+        param.put("openId",openId);
+        param.put("skuIdList",allSkuIds);
+        //远程调用:根据会员openID和商品skuId集合删除购物车记录
+        Result<Boolean> result = orderBasketFeign.removeBasketByOpenIdAndSkuIds(param);
+        if (result.getCode().equals(BusinessEnum.OPERATION_FAIL.getCode())) {
+            throw new BusinessException("远程调用:根据会员openID和商品skuId集合删除购物车记录失败");
+        }
 
 
     }

@@ -2,11 +2,12 @@ package com.hncu.feign;
 
 import com.hncu.domain.Sku;
 import com.hncu.feign.sentinel.OrderProdSentinel;
+import com.hncu.model.ChangeStock;
 import com.hncu.model.Result;
+import org.checkerframework.checker.units.qual.C;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.stereotype.Component;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -22,4 +23,9 @@ import java.util.List;
 public interface OrderProdFeign {
     @GetMapping("prod/prod/getSkuListBySkuIDs")
     Result<List<Sku>> getSKuListBySkuIds(@RequestParam List<Long> skuIds);
+
+    @PostMapping("prod/prod/changeProdAndSkuStock")
+    Result<Boolean> changeProdAndSkuStock(@RequestBody ChangeStock changeStock);
+
+
 }

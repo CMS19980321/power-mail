@@ -11,6 +11,7 @@ import com.hncu.domain.Sku;
 import com.hncu.mapper.ProdMapper;
 import com.hncu.mapper.ProdTagReferenceMapper;
 import com.hncu.mapper.SkuMapper;
+import com.hncu.model.ChangeStock;
 import com.hncu.service.ProdService;
 import com.hncu.service.ProdTagReferenceService;
 import com.hncu.service.SkuService;
@@ -201,5 +202,10 @@ public class ProdServiceImpl extends ServiceImpl<ProdMapper, Prod> implements Pr
 
         prod.setSkuList(skus);
         return prod;
+    }
+
+    @Override
+    public Boolean changeProdAndSkuChangeStock(ChangeStock changeStock) {
+        return null;
     }
 }
