@@ -329,7 +329,8 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
                 //获取商品skuId
                 Long skuId = orderItem.getSkuId();
                 //获取商品购买数量
-                Integer prodCount = orderItem.getProdCount();
+                //注意:这里添加-1是为了后续恢复库存时不重复写同一个sql
+                Integer prodCount = orderItem.getProdCount()*-1;
 
                 //判断当前商品prodId是否在prodChangeList集合中出现过
                 List<ProdChange> oneProdChange = prodChangeList.stream()

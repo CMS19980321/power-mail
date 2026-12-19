@@ -18,10 +18,10 @@ import lombok.NoArgsConstructor;
 @Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@ApiModel("商品Prod购买数量对象")
+@ApiModel("商品Sku购买数量对象")
 public class SkuChange {
     @ApiModelProperty("商品skuId")
-    private Long prodId;
+    private Long skuId;
 
     @ApiModelProperty("商品购买梳理")
     private Integer count;

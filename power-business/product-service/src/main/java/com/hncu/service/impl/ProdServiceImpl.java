@@ -8,10 +8,12 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hncu.domain.Prod;
 import com.hncu.domain.ProdTagReference;
 import com.hncu.domain.Sku;
+import com.hncu.ex.handler.BusinessException;
 import com.hncu.mapper.ProdMapper;
 import com.hncu.mapper.ProdTagReferenceMapper;
 import com.hncu.mapper.SkuMapper;
 import com.hncu.model.ChangeStock;
+import com.hncu.model.SkuChange;
 import com.hncu.service.ProdService;
 import com.hncu.service.ProdTagReferenceService;
 import com.hncu.service.SkuService;
@@ -205,7 +207,22 @@ public class ProdServiceImpl extends ServiceImpl<ProdMapper, Prod> implements Pr
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Boolean changeProdAndSkuChangeStock(ChangeStock changeStock) {
-        return null;
+        Boolean flag = false;
+        //获取商品sku购买数量对象 List结合列表
+        List<SkuChange> skuChangeList = changeStock.getSkuChangeList();
+        for (SkuChange skuChange : skuChangeList) {
+            Long skuId = skuChange.getSkuId();
+            Sku sku = skuMapper.selectById(skuId);
+            //数据库乐观锁:更新前坚持version防止超卖
+            Integer count = skuMapper.updateSkuStock(skuId,skuChange.getCount(),sku.getVersion());
+            if (count >= 1) {
+                flag = true;
+            } else {
+                throw new RuntimeException("更新失败");
+            }
+        }
+        return flag;
     }
 }
