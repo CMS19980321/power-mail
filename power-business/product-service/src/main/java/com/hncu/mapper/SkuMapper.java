@@ -8,6 +8,6 @@ import org.apache.ibatis.annotations.Update;
 
 public interface SkuMapper extends BaseMapper<Sku> {
 
-    @Update("")
-    Integer updateSkuStock(@Param("skuId") Long skuId, Integer count, Integer version);
+    @Update("update sku set stocks = stocks + #{count},actual_stocks = actual_stocks + #{count},version = version + 1 where sku_id = #{skuId} and version = #{version} and stocks + #{count} > 0")
+    Integer updateSkuStock(@Param("skuId") Long skuId,@Param("count") Integer count,@Param("version") Integer version);
 }

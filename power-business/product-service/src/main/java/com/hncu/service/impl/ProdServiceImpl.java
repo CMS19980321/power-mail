@@ -13,6 +13,7 @@ import com.hncu.mapper.ProdMapper;
 import com.hncu.mapper.ProdTagReferenceMapper;
 import com.hncu.mapper.SkuMapper;
 import com.hncu.model.ChangeStock;
+import com.hncu.model.ProdChange;
 import com.hncu.model.SkuChange;
 import com.hncu.service.ProdService;
 import com.hncu.service.ProdTagReferenceService;
@@ -217,6 +218,18 @@ public class ProdServiceImpl extends ServiceImpl<ProdMapper, Prod> implements Pr
             Sku sku = skuMapper.selectById(skuId);
             //数据库乐观锁:更新前坚持version防止超卖
             Integer count = skuMapper.updateSkuStock(skuId,skuChange.getCount(),sku.getVersion());
+            if (count >= 1) {
+                flag = true;
+            } else {
+                throw new RuntimeException("更新失败");
+            }
+        }
+        //获取商品prod购买数量对象List集合
+        List<ProdChange> prodChangeList = changeStock.getProdChangeList();
+        for (ProdChange prodChange : prodChangeList) {
+            Long prodId = prodChange.getProdId();
+            Prod prod = prodMapper.selectById(prodId);
+            Integer count = prodMapper.updateProdStock(prodId,prodChange.getCount(),prod.getVersion());
             if (count >= 1) {
                 flag = true;
             } else {

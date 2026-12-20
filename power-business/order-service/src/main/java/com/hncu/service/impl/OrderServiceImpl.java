@@ -366,7 +366,15 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
 
         ChangeStock changeStock = new ChangeStock(prodChangeList,skuChangeList);
         //远程调用:修改prod和sku库存的数量
-
+        Result<Boolean> result = orderProdFeign.changeProdAndSkuStock(changeStock);
+        //判断操作结果
+        if (result.getCode().equals(BusinessEnum.OPERATION_FAIL.getCode())) {
+            throw new RuntimeException("远程调用:修改prod和sku库存的数量失败");
+        }
+        Boolean resultData = result.getData();
+        if (!resultData) {
+            throw new RuntimeException("远程调用:修改prod和sku库存的数量失败");
+        }
         return changeStock;
     }
 
