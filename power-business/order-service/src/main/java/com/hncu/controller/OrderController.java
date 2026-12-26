@@ -92,6 +92,6 @@ public class OrderController {
     @PostMapping("submit")
     public Result<String> submitOrder(@RequestBody OrderVo orderVo){
         String orderNumber =  orderService.submitOrder(orderVo);
-        return Result.success(null);
+        return Result.success(orderNumber);
     }
 }
